@@ -1,0 +1,11 @@
+#!name = WHDS3 No Splash Ad
+#!desc = Intercept the splash ad config API of 维护大师V3 (zhiweicloud.com), return empty ad data to skip the splash page. Loon CA cert (MITM) required.
+#!author = WorkBuddy
+#!tag = AdBlock
+#!icon = https://raw.githubusercontent.com/luestr/ProxyResource/main/README/icon/loon.png
+
+[Script]
+http-response ^https?:\/\/zhiweicloud\.com\/app\/appAdConfig\/userQueryAdDetail requires-body=true, script-path=https://example.com/whds3-splash-ad.js, tag = WHDS No Splash Ad
+
+[MITM]
+hostname = zhiweicloud.com
