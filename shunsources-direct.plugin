@@ -1,0 +1,71 @@
+#!name = ShunSources 听书源直连
+#!desc = 将 ShunSources 听书源合集（v5.6）所用站点全部直连：听中国/爱听书/29听书/懒人听书/喜马拉雅/B站/抖音/酷我/蜻蜓FM/懒人/云图有声/泡泡听书/电台广播等，避免代理节点导致搜索失败、限流或音频无法播放
+#!author = miloveu
+#!homepage = https://github.com/miloveu/loon_plugin
+#!icon = https://raw.githubusercontent.com/miloveu/loon_plugin/main/icon/shun.png
+#!date = 2026-11-30
+
+[Rule]
+# ---------- 听书网站源 ----------
+# 听中国（m.i275.com，部分内容来自懒人听书）
+DOMAIN-SUFFIX,i275.com,DIRECT
+# 爱听书 / 13听书网 / 29听书网 / 起点有声网
+DOMAIN-SUFFIX,itingshu.net,DIRECT
+DOMAIN-SUFFIX,ting13.cc,DIRECT
+DOMAIN-SUFFIX,ting29.com,DIRECT
+DOMAIN-SUFFIX,qdysw.com,DIRECT
+# 听书王 tingshuwang.cc
+DOMAIN-SUFFIX,tingshuwang.cc,DIRECT
+# 念音网 / 有听网（音频存放在 guoguo.org.cn）
+DOMAIN-SUFFIX,nianyin.com,DIRECT
+DOMAIN-SUFFIX,ting15.com,DIRECT
+DOMAIN-SUFFIX,guoguo.org,DIRECT
+DOMAIN-SUFFIX,guoguo.org.cn,DIRECT
+# 乐听吧 / 米听书 / 囧贼听书网 / 一夜幻听
+DOMAIN-SUFFIX,leting8.com,DIRECT
+DOMAIN-SUFFIX,ting78.com,DIRECT
+DOMAIN-SUFFIX,jiongzei.com,DIRECT
+DOMAIN-SUFFIX,22ting.com,DIRECT
+# 单田芳评书网 / 声音巴士
+DOMAIN-SUFFIX,pingshu5.net,DIRECT
+DOMAIN-SUFFIX,vbus.cc,DIRECT
+# 听书网相关音频站点
+DOMAIN-SUFFIX,psmp3.com,DIRECT
+DOMAIN-SUFFIX,xsmp3.com,DIRECT
+# 书音FM / 听听FM / 听友FM
+DOMAIN-SUFFIX,mekui.com,DIRECT
+DOMAIN-SUFFIX,tingtingfm.com,DIRECT
+DOMAIN-SUFFIX,tingyou.fm,DIRECT
+# 懒人听书（LRTS）
+DOMAIN-SUFFIX,lrts.me,DIRECT
+# yt有声 / 青大悦听
+DOMAIN-SUFFIX,ytysxs.com,DIRECT
+DOMAIN-SUFFIX,yuetingba.cn,DIRECT
+# 云图有声 / 博看有声 / 心理FM
+DOMAIN-SUFFIX,yuntuys.com,DIRECT
+DOMAIN-SUFFIX,bookan.com.cn,DIRECT
+DOMAIN-SUFFIX,xinli001.com,DIRECT
+# 泡泡听书（多线路备用域名）
+DOMAIN-SUFFIX,toulaopao.cc,DIRECT
+DOMAIN-SUFFIX,oobyvy.vip,DIRECT
+DOMAIN-SUFFIX,fdhtbz.cn,DIRECT
+# 电台广播 / 网络电台
+DOMAIN-SUFFIX,radio-browser.info,DIRECT
+DOMAIN-SUFFIX,radio.cn,DIRECT
+DOMAIN-SUFFIX,cntv.cn,DIRECT
+DOMAIN-SUFFIX,cctv.cn,DIRECT
+DOMAIN-SUFFIX,cctv.com,DIRECT
+DOMAIN-SUFFIX,cctvpic.com,DIRECT
+DOMAIN-SUFFIX,diantaiwang.com,DIRECT
+# 蜻蜓FM
+DOMAIN-SUFFIX,qtfm.cn,DIRECT
+# 喜马拉雅
+DOMAIN-SUFFIX,ximalaya.com,DIRECT
+# B站音频源
+DOMAIN-SUFFIX,bilibili.com,DIRECT
+DOMAIN-SUFFIX,bilivideo.com,DIRECT
+DOMAIN-SUFFIX,hdslb.com,DIRECT
+# 抖音 / 酷我 / 网易云音乐
+DOMAIN-SUFFIX,douyin.com,DIRECT
+DOMAIN-SUFFIX,kuwo.cn,DIRECT
+DOMAIN-SUFFIX,music.163.com,DIRECT
