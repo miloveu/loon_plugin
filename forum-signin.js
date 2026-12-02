@@ -201,7 +201,8 @@ function fmtDate(d) {
 }
 
 // 由日期算出当天固定的伪随机签到时刻（从 0 点起的分钟数），范围约 8:30~18:30。
-// cron 每小时触发一次（8:00~19:00），到点后第一次触发即签到；同一天结果稳定、每天不同。
+// cron 在每小时的非整点分钟(:03/:13/:23/:33/:43/:53)触发，到点后第一次触发即签到；
+// 签到分钟必为 03/13/23/33/43/53 之一（绝不为整点），同一天稳定、每天不同。
 function targetMinute(dateStr) {
   let h = 0;
   for (let i = 0; i < dateStr.length; i++) h = (h * 31 + dateStr.charCodeAt(i)) % 100000;
@@ -214,7 +215,7 @@ async function main() {
   const today = fmtDate(now);
   const manual = typeof $argument === "string" && $argument === "manual";
 
-  // 自动模式：今天已签到、或还没到随机时刻 → 静默跳过（cron 每 15 分钟触发一次）
+  // 自动模式：今天已签到、或还没到随机时刻 → 静默跳过（cron 每小时的非整点分钟触发）
   if (!manual) {
     if ($persistentStore.read("lastSignDate") === today) {
       console.log("今日已签到，跳过 " + today);

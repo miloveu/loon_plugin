@@ -9,14 +9,14 @@ cookie_capture = switch,true,tag=Cookie 抓取开关,desc=两个站的 Cookie �
 # Loon 官方脚本语法：http-request <URL正则> script-path=...,tag=...,enable=true
 # 地址带 ?v=N 版本参数，用于强制 Loon 刷新脚本缓存（每次更新脚本时递增 N）
 [Script]
-http-request ^https?:\/\/(www\.)?583go\.com script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/forum-signin.js?v=10,tag=583go-Cookie,requires-body=false,timeout=10,enable={cookie_capture}
-http-request ^https?:\/\/(www\.)?clxp\.net\.cn script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/forum-signin.js?v=10,tag=clxp-Cookie,requires-body=false,timeout=10,enable={cookie_capture}
-# 随机时间签到：白天每小时触发一次（共 12 次），脚本按当天伪随机时刻决定是否真正执行；
-# 到达随机时刻后的第一个整点会签到，19:00 为兜底（保证当天一定签一次）
-cron "0 8-19 * * *" script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/forum-signin.js?v=10,tag=每日登录领积分,argument="auto",timeout=120,enable=true
+http-request ^https?:\/\/(www\.)?583go\.com script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/forum-signin.js?v=11,tag=583go-Cookie,requires-body=false,timeout=10,enable={cookie_capture}
+http-request ^https?:\/\/(www\.)?clxp\.net\.cn script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/forum-signin.js?v=11,tag=clxp-Cookie,requires-body=false,timeout=10,enable={cookie_capture}
+# 随机时间签到：白天每小时的 6 个非整点分钟触发（:03/:13/:23/:33/:43/:53），
+# 脚本按当天伪随机时刻挑一个真正签到（分钟绝不为整点），当天最后一次触发为兜底
+cron "3,13,23,33,43,53 8-19 * * *" script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/forum-signin.js?v=11,tag=每日登录领积分,argument="auto",timeout=120,enable=true
 
 # 手动运行入口：出现在 Loon 首页「脚本任务」里，随时点 ▶ 立即签到一次（不受随机时刻限制，用于补签/测试）
-generic script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/forum-signin.js?v=10,tag=手动签到测试,argument="manual",timeout=120,enable=true
+generic script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/forum-signin.js?v=11,tag=手动签到测试,argument="manual",timeout=120,enable=true
 
 # 分流：两个论坛都是国内站，强制直连，避免走代理节点打不开
 [Rule]
