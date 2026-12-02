@@ -196,7 +196,40 @@ async function doSite(site) {
   return lines.join("\n");
 }
 
+function fmtDate(d) {
+  return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+}
+
+// 由日期算出当天固定的伪随机签到时刻（从 0 点起的分钟数），范围约 8:30~18:30。
+// cron 每小时触发一次（8:00~19:00），到点后第一次触发即签到；同一天结果稳定、每天不同。
+function targetMinute(dateStr) {
+  let h = 0;
+  for (let i = 0; i < dateStr.length; i++) h = (h * 31 + dateStr.charCodeAt(i)) % 100000;
+  const r = h / 100000;
+  return Math.floor(8.5 * 60 + r * 10 * 60);
+}
+
 async function main() {
+  const now = new Date();
+  const today = fmtDate(now);
+  const manual = typeof $argument === "string" && $argument === "manual";
+
+  // 自动模式：今天已签到、或还没到随机时刻 → 静默跳过（cron 每 15 分钟触发一次）
+  if (!manual) {
+    if ($persistentStore.read("lastSignDate") === today) {
+      console.log("今日已签到，跳过 " + today);
+      $done();
+      return;
+    }
+    const cur = now.getHours() * 60 + now.getMinutes();
+    const target = targetMinute(today);
+    if (cur < target) {
+      console.log("未到今日随机时刻(target=" + target + ", now=" + cur + ")，跳过");
+      $done();
+      return;
+    }
+  }
+
   const results = [];
   for (const site of SITES) {
     try {
@@ -205,10 +238,19 @@ async function main() {
       results.push("【" + site.name + "】\n❌ 执行异常: " + e.message);
     }
   }
-  const now = new Date();
-  const dateStr = now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
-  $notification.post("每日登录领积分 " + dateStr, "", results.join("\n\n"));
-  console.log(results.join("\n"));
+  const summary = results.join("\n\n");
+  const anyOk = summary.indexOf("✅") !== -1;
+  if (anyOk) {
+    $persistentStore.write(today, "lastSignDate");
+  } else if (!manual && $persistentStore.read("failNotifiedDate") === today) {
+    console.log("今日失败通知已发过，静默跳过");
+    $done();
+    return;
+  } else {
+    $persistentStore.write(today, "failNotifiedDate");
+  }
+  $notification.post("每日登录领积分 " + today, "", summary);
+  console.log(summary);
   $done();
 }
 
