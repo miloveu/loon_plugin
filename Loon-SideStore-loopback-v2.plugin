@@ -1,0 +1,14 @@
+#!name = SideStore Local Loopback v2
+#!desc = SideStore / LiveContainer 本机回环续签。include-tun 精确 /32 + IP Rewrite reflect；要求 Build 1007+，TUN 必须为纯 IPv4。
+#!homepage = https://nsloon.app/docs/Plugin/#ip-rewrite
+#!system = iOS,iPadOS
+#!loon_version = 3.5.3(1007)
+#!date = 2026-12-11
+#!tag = 侧载,续签,回环
+
+[General]
+include-tun = 10.7.0.1/32
+ipv6-vif = off
+
+[IP Rewrite]
+10.7.0.1 = reflect
