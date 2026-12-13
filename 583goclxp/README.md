@@ -1,7 +1,7 @@
 # Loon 插件：论坛每日登录领积分（网吧三国 583go + 死性不改BBS clxp）
 
 两个站都是 Discuz! 论坛，没有独立签到插件，积分靠**每日登录活跃 + 每日任务（天天打卡类）**。
-本插件已在实际环境验证通过：两个站均「✅ 每日登录成功」。
+网吧三国已验证自动加分；死性不改BBS 单纯访问 forum.php 不写积分记录，脚本已补充访问登录入口/个人中心，并在通知中直接显示是否新增“每天登录”积分记录。
 
 ## 文件（共 2 个）
 
@@ -38,7 +38,7 @@ Loon → 首页 → 「脚本任务」→ 「手动签到测试」→ ▶ 运行
 【死性不改BBS】✅ 每日登录成功（Cookie 来源: 抓取缓存）
 ```
 
-「今日暂无可领取的任务」属正常——登录活跃加分已生效，只是当天没有可领的打卡任务。
+「今日暂无可领取的任务」只是没有额外的任务可领，不等于积分一定已加分；死性不改BBS 的结果请看通知里的「积分记录：…」这一行。
 
 ## 日常使用
 
@@ -72,10 +72,10 @@ Loon → 首页 → 「脚本任务」→ 「手动签到测试」→ ▶ 运行
 
 ```ini
 [Script]
-http-request ^https?:\/\/(www\.)?583go\.com  script-path=…/583goclxp/forum-signin.js?v=12,tag=583go-Cookie,…
-http-request ^https?:\/\/(www\.)?clxp\.net\.cn script-path=…/583goclxp/forum-signin.js?v=12,tag=clxp-Cookie,…
-cron "3,13,23,33,43,53 8-19 * * *" script-path=…/583goclxp/forum-signin.js?v=12,tag=每日登录领积分,argument="auto",…
-generic script-path=…/583goclxp/forum-signin.js?v=12,tag=手动签到测试,argument="manual",…
+http-request ^https?:\/\/(www\.)?583go\.com  script-path=…/583goclxp/forum-signin.js?v=13,tag=583go-Cookie,…
+http-request ^https?:\/\/(www\.)?clxp\.net\.cn script-path=…/583goclxp/forum-signin.js?v=13,tag=clxp-Cookie,…
+cron "3,13,23,33,43,53 8-19 * * *" script-path=…/583goclxp/forum-signin.js?v=13,tag=每日登录领积分,argument="auto",…
+generic script-path=…/583goclxp/forum-signin.js?v=13,tag=手动签到测试,argument="manual",…
 
 [Rule]
 DOMAIN-SUFFIX,583go.com,DIRECT

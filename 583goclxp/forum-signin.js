@@ -22,6 +22,8 @@ const SITES = [
     key: "583go",
     host: "583go.com",
     home: "http://www.583go.com/forum.php",
+    // 部分 Discuz 站点只在特定页面写入“每天登录”积分；首页访问后依次尝试这些页面。
+    creditPaths: [],
     cookieFiles: [REPO_RAW + "cookie_583go.txt", REPO_CDN + "cookie_583go.txt"],
   },
   {
@@ -29,6 +31,12 @@ const SITES = [
     key: "clxp",
     host: "clxp.net.cn",
     home: "https://www.clxp.net.cn/forum.php",
+    // clxp 实测：单纯 forum.php 不写“每天登录”记录，补充访问登录入口和个人中心。
+    creditPaths: [
+      "member.php?mod=logging&action=login",
+      "home.php?mod=space&do=home",
+      "home.php?mod=spacecp&ac=credit&showcredit=1",
+    ],
     cookieFiles: [REPO_RAW + "cookie_clxp.txt", REPO_CDN + "cookie_clxp.txt"],
   },
 ];
@@ -95,6 +103,20 @@ function uniq(arr) {
   });
 }
 
+// 统计积分记录页里当天“每天登录”的条数；无法解析时返回 -1（不据此判断成败）。
+function todayLoginCreditCount(html, now) {
+  if (!html) return -1;
+  const today = now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
+  const rows = html.split(/<tr[^>]*>/i);
+  const matched = rows.filter(function (row) {
+    if (!/每天登录|daylogin/.test(row)) return false;
+    const m = row.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (!m) return false;
+    return m[1] + "-" + Number(m[2]) + "-" + Number(m[3]) === today;
+  });
+  return matched.length ? matched.length : (/每天登录|daylogin/.test(html) ? 0 : -1);
+}
+
 // Cookie 来源：仓库文件（可选）→ 抓取缓存
 async function resolveCookie(site) {
   // 1. 仓库 cookie 文件（没有上传过会 404，静默跳过）
@@ -140,10 +162,21 @@ async function doSite(site) {
 
   const hashMatch = homeBody.match(/formhash=([a-zA-Z0-9]+)/);
   const lines = ["✅ 每日登录成功（Cookie 来源: " + resolved.from + "）"];
+  const taskBase = site.home.replace(/forum\.php.*$/, "");
+
+  // 对配置了 creditPaths 的站点，先读取加分前的记录数，最后复查是否真的新增。
+  let beforeCreditCount = -1;
+  if (site.creditPaths.length) {
+    try {
+      const beforeBody = await httpGet(taskBase + "home.php?mod=spacecp&ac=credit&showcredit=1", reqCookie);
+      beforeCreditCount = todayLoginCreditCount(beforeBody, new Date());
+    } catch (e) {
+      console.log("读取加分前积分记录失败: " + e.message);
+    }
+  }
 
   try {
     // 2. 查看任务页面，找到可领取的每日任务
-    const taskBase = site.home.replace(/forum\.php.*$/, "");
     const taskBody = await httpGet(taskBase + "home.php?mod=task", reqCookie);
 
     // formhash 兜底：首页没有时从任务页提取
@@ -192,6 +225,33 @@ async function doSite(site) {
     }
   } catch (e) {
     lines.push("（任务页处理异常: " + e.message + "）");
+  }
+
+  // 3. clxp 等站点：访问会触发“每天登录”积分的补充页面，并复查积分记录。
+  if (site.creditPaths.length) {
+    for (const path of site.creditPaths) {
+      try {
+        await httpGet(taskBase + path, reqCookie);
+      } catch (e) {
+        console.log("补充页面访问失败 " + path + ": " + e.message);
+      }
+    }
+    let afterCreditCount = -1;
+    try {
+      const afterBody = await httpGet(taskBase + "home.php?mod=spacecp&ac=credit&showcredit=1", reqCookie);
+      afterCreditCount = todayLoginCreditCount(afterBody, new Date());
+    } catch (e) {
+      console.log("复查积分记录失败: " + e.message);
+    }
+    if (beforeCreditCount >= 1) {
+      lines.push("积分记录：今日已有“每天登录”记录（无需重复加分）");
+    } else if (beforeCreditCount >= 0 && afterCreditCount > beforeCreditCount) {
+      lines.push("积分记录：✅ 本次新增“每天登录”记录");
+    } else if (beforeCreditCount >= 0 && afterCreditCount === 0) {
+      lines.push("积分记录：❌ 仍未新增，需换加分入口");
+    } else {
+      lines.push("积分记录：无法解析（before=" + beforeCreditCount + ", after=" + afterCreditCount + "）");
+    }
   }
   return lines.join("\n");
 }
