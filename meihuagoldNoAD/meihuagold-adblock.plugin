@@ -1,4 +1,4 @@
-#!name=黄金形态通去广告 v2
+#!name=黄金形态通去广告
 #!desc=屏蔽黄金形态通(meihuagold.com)内的自营推广 banner。v1 真机验证：REJECT-DICT 返回 {} 后 App 不隐藏 banner，而是沿用本地缓存的旧广告配置+已缓存图片渲染（7 次 ad.json 全部返回 {}，banner 仍在，且无任何广告图/落地页请求）。v2 改用脚本把 ad.json 响应伪造为合法配置 {"link":{"display":"no"}}，让 App 以「服务端关闭广告」覆盖缓存。第三方埋点(shujupie/alibaba aplus)与第一方统计拦截不变。行情接口与极验验证码全部放行。
 #!icon=https://img.apuse3c.com/source/www/template/fav.ico
 #!author=miloveu
