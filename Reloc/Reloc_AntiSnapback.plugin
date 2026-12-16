@@ -1,4 +1,4 @@
-#!name=Reloc定位锁定
+#!name=Reloc 定位锁定
 #!desc=Block Apple Wi-Fi/Cell location verification domains (gs-loc) to stabilize long-distance virtual GPS without breaking Apple Maps.
 
 [Rule]
