@@ -1,4 +1,4 @@
-#!name = SideStore Local Loopback v2
+#!name = Loon回环
 #!desc = SideStore / LiveContainer 本机回环续签。include-tun 精确 /32 + IP Rewrite reflect；要求 Build 1007+，TUN 必须为纯 IPv4。
 #!homepage = https://nsloon.app/docs/Plugin/#ip-rewrite
 #!system = iOS,iPadOS
