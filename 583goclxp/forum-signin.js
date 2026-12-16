@@ -31,6 +31,9 @@ const SITES = [
     key: "clxp",
     host: "clxp.net.cn",
     home: "https://www.clxp.net.cn/forum.php",
+    // Discuz 只在 session->isnew 时触发 daylogin 加分；该站长期复用旧 sid 会话，
+    // 因此请求时剔除 __sid 会话 Cookie、保留 auth/saltkey，让服务端每天新建会话。
+    freshSession: true,
     // clxp 实测：单纯 forum.php 不写“每天登录”记录，补充访问登录入口和个人中心。
     creditPaths: [
       "member.php?mod=logging&action=login",
@@ -134,15 +137,27 @@ async function resolveCookie(site) {
   return null;
 }
 
+// 去掉 Discuz 的会话 Cookie（通常名为 xxxx_sid 或 sid），保留 auth/saltkey 等登录凭证。
+function stripSessionCookie(cookie) {
+  return cookie.split(";").map(function (part) {
+    return part.trim();
+  }).filter(function (part) {
+    if (!part) return false;
+    const name = part.split("=")[0].trim();
+    return !/^(?:.*_)?sid$/i.test(name);
+  }).join("; ");
+}
+
 async function doSite(site) {
   const resolved = await resolveCookie(site);
   if (!resolved) {
     return "❌ 没有 Cookie。请用 Safari 登录一次该网站（保持 Loon 开启），或在仓库上传 cookie 文件";
   }
   const cookie = resolved.cookie;
+  const baseCookie = site.freshSession ? stripSessionCookie(cookie) : cookie;
   // mobile=no：Discuz 模板切换开关，强制返回电脑版页面（含 formhash/退出登录链接）
   // 否则脚本用 iPhone UA 会被返回手机版页面，缺少判断登录态所需的元素
-  const reqCookie = cookie + "; mobile=no";
+  const reqCookie = baseCookie + "; mobile=no";
 
   // 1. 访问论坛首页 —— 相当于每天登录一次
   const homeBody = await httpGet(site.home, reqCookie);
