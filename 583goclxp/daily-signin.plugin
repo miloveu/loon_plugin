@@ -1,4 +1,4 @@
-#!name = 论坛每日登录领积分（网吧三国 + 死性不改BBS）
+#!name = 论坛积分
 #!desc = Safari 登录论坛时自动抓取 Cookie；每天定时用 Cookie 登录论坛、领取每日任务（天天打卡）奖励并通知。Cookie 失效会提醒重新登录。Cookie 抓取可通过插件参数里的开关关闭。
 #!author = WorkBuddy
 
