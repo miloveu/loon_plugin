@@ -1,5 +1,5 @@
-#!name = ShunSources 听书源直连
-#!desc = 将 ShunSources 听书源合集（v5.6）所用站点全部直连：听中国/爱听书/29听书/懒人听书/喜马拉雅/B站/抖音/酷我/蜻蜓FM/懒人/云图有声/泡泡听书/电台广播等，避免代理节点导致搜索失败、限流或音频无法播放
+#!name = 随身听书源直连
+#!desc = 将随身听书源合集（v5.6）所用站点全部直连：听中国/爱听书/29听书/懒人听书/喜马拉雅/B站/抖音/酷我/蜻蜓FM/懒人/云图有声/泡泡听书/电台广播等，避免代理节点导致搜索失败、限流或音频无法播放
 #!author = miloveu
 #!homepage = https://github.com/miloveu/loon_plugin
 #!icon = https://raw.githubusercontent.com/miloveu/loon_plugin/main/icon/shun.png
