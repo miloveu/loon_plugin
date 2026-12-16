@@ -1,4 +1,4 @@
-#!name = WHDS3 No Splash Ad
+#!name = 维护大师V3去广告
 #!desc = Intercept the splash ad config API of 维护大师V3 (zhiweicloud.com), return empty ad data to skip the splash page. Loon CA cert (MITM) required.
 #!author = WorkBuddy
 #!tag = AdBlock
