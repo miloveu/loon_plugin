@@ -1,7 +1,7 @@
 # Loon 插件：论坛每日登录领积分（网吧三国 583go + 死性不改BBS clxp）
 
 两个站都是 Discuz! 论坛，没有独立签到插件，积分靠**每日登录活跃 + 每日任务（天天打卡类）**。
-网吧三国已验证自动加分；死性不改BBS 的 Discuz 仅在 session->isnew 时触发 daylogin 积分，脚本会剔除请求里的旧 `*sid` 会话 Cookie（保留 auth/saltkey）来新建会话，并在通知中直接显示是否新增“每天登录”积分记录。
+网吧三国已验证自动加分；死性不改BBS 的 Discuz 仅在 session->isnew 时触发 daylogin 积分。v16 会剔除旧 `sid` 并强制 `ulastactivity` 过期，兼容普通 session 与 sessionclose 两种模式；通知会显示服务器是否下发新会话 Cookie，以及积分记录前后数量，便于当场定位。
 
 ## 文件（共 2 个）
 

@@ -75,7 +75,7 @@ function captureCookie() {
 
 // ─────────────────── 每日登录领积分（cron 身份） ───────────────────
 
-function httpGet(url, cookie) {
+function httpGetDetailed(url, cookie) {
   return new Promise(function (resolve, reject) {
     $httpClient.get(
       { url: url, headers: { "User-Agent": UA, Cookie: cookie || "" } },
@@ -86,11 +86,47 @@ function httpGet(url, cookie) {
         } else if (!body) {
           reject(new Error("空响应 @ " + url));
         } else {
-          resolve(body);
+          resolve({
+            body: body,
+            status: response && response.status ? response.status : 0,
+            headers: (response && response.headers) || {},
+          });
         }
       }
     );
   });
+}
+
+function httpGet(url, cookie) {
+  return httpGetDetailed(url, cookie).then(function (r) { return r.body; });
+}
+
+function headerValues(headers, name) {
+  const wanted = name.toLowerCase();
+  const values = [];
+  Object.keys(headers || {}).forEach(function (key) {
+    if (key.toLowerCase() !== wanted) return;
+    const value = headers[key];
+    if (Array.isArray(value)) values.push.apply(values, value);
+    else if (value !== undefined && value !== null) values.push(String(value));
+  });
+  return values;
+}
+
+function setCookieNames(headers) {
+  const names = [];
+  headerValues(headers, "set-cookie").forEach(function (line) {
+    const re = /(?:^|[\n,])\s*([^=;\s]+)=/g;
+    let m;
+    while ((m = re.exec(line))) names.push(m[1]);
+  });
+  return uniq(names);
+}
+
+function cookieNames(cookie) {
+  return uniq(cookie.split(";").map(function (part) {
+    return part.trim().split("=")[0];
+  }).filter(Boolean));
 }
 
 function isLoginCookie(s) {
@@ -137,15 +173,19 @@ async function resolveCookie(site) {
   return null;
 }
 
-// 去掉 Discuz 的会话 Cookie（通常名为 xxxx_sid 或 sid），保留 auth/saltkey 等登录凭证。
+// 去掉 Discuz 的会话 Cookie，并强制 ulastactivity 过期。
+// 普通 session 模式靠移除 sid 触发新会话；sessionclose 模式则靠 ulastactivity 判断新登录。
 function stripSessionCookie(cookie) {
-  return cookie.split(";").map(function (part) {
+  const kept = cookie.split(";").map(function (part) {
     return part.trim();
   }).filter(function (part) {
     if (!part) return false;
     const name = part.split("=")[0].trim();
-    return !/^(?:.*_)?sid$/i.test(name);
-  }).join("; ");
+    return !/^(?:.*_)?sid$/i.test(name) && !/^ulastactivity$/i.test(name);
+  });
+  // sessionclose 模式直接读取该值，不校验签名；过期时间会令 session->isnew=true。
+  kept.push("ulastactivity=1|0");
+  return kept.join("; ");
 }
 
 async function doSite(site) {
@@ -159,8 +199,9 @@ async function doSite(site) {
   // 否则脚本用 iPhone UA 会被返回手机版页面，缺少判断登录态所需的元素
   const reqCookie = baseCookie + "; mobile=no";
 
-  // 1. 访问论坛首页 —— 相当于每天登录一次
-  const homeBody = await httpGet(site.home, reqCookie);
+  // 1. 访问论坛首页 —— 相当于每天登录一次；保留响应头用于当场确认是否新建会话。
+  const homeResult = await httpGetDetailed(site.home, reqCookie);
+  const homeBody = homeResult.body;
 
   // Discuz 登录态特征：页面上存在退出登录链接（兼容手机版模板）
   const hasLogout = /mod=logging&action=logout|logging&action=logout|退出/.test(homeBody);
@@ -177,6 +218,16 @@ async function doSite(site) {
 
   const hashMatch = homeBody.match(/formhash=([a-zA-Z0-9]+)/);
   const lines = ["✅ 每日登录成功（Cookie 来源: " + resolved.from + "）"];
+  if (site.freshSession) {
+    const sentNames = cookieNames(reqCookie);
+    const newCookies = setCookieNames(homeResult.headers);
+    lines.push(
+      "会话诊断：HTTP " + homeResult.status +
+      "，发送 sid=" + (sentNames.some(function (n) { return /^(?:.*_)?sid$/i.test(n); }) ? "有" : "无") +
+      "，ulastactivity=" + (sentNames.indexOf("ulastactivity") !== -1 ? "有" : "无") +
+      "，服务器新会话Cookie=" + (newCookies.length ? newCookies.join("/") : "无")
+    );
+  }
   const taskBase = site.home.replace(/forum\.php.*$/, "");
 
   // 对配置了 creditPaths 的站点，先读取加分前的记录数，最后复查是否真的新增。
