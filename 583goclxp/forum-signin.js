@@ -65,12 +65,71 @@ function captureCookie() {
   if (!site) return;
 
   const storeKey = site.key + "_cookie";
+  const normalized = normalizeCookie(raw);
   const old = $persistentStore.read(storeKey);
-  if (old !== raw) {
-    $persistentStore.write(raw, storeKey);
+  if (old !== normalized) {
+    $persistentStore.write(normalized, storeKey);
     $notification.post(site.name + " Cookie 已保存", "", "登录态已更新，每日登录脚本可正常使用");
   }
   console.log(site.name + " Cookie 已捕获");
+}
+
+// 同名 Cookie 去重，避免浏览器不同路径留下的旧 auth/saltkey 混在一起。
+function normalizeCookie(raw) {
+  const map = {};
+  const order = [];
+  String(raw || "").split(";").forEach(function (part) {
+    const eq = part.indexOf("=");
+    if (eq < 1) return;
+    const name = part.slice(0, eq).trim();
+    const value = part.slice(eq + 1).trim();
+    if (!name) return;
+    if (!Object.prototype.hasOwnProperty.call(map, name)) order.push(name);
+    map[name] = value;
+  });
+  return order.map(function (name) { return name + "=" + map[name]; }).join("; ");
+}
+
+// 在响应阶段合并 Set-Cookie，确保 auth 与 saltkey 来自同一次登录响应。
+function captureResponseCookie() {
+  const url = $request.url || "";
+  const site = SITES.find(function (s) { return url.indexOf(s.host) !== -1; });
+  if (!site) return;
+  const headers = $response.headers || {};
+  const setCookies = headerValues(headers, "set-cookie");
+  if (!setCookies.length) return;
+
+  const storeKey = site.key + "_cookie";
+  const current = normalizeCookie($persistentStore.read(storeKey) || "");
+  const map = {};
+  const order = [];
+  current.split(";").forEach(function (part) {
+    const eq = part.indexOf("=");
+    if (eq < 1) return;
+    const name = part.slice(0, eq).trim();
+    if (!Object.prototype.hasOwnProperty.call(map, name)) order.push(name);
+    map[name] = part.slice(eq + 1).trim();
+  });
+
+  setCookies.forEach(function (line) {
+    const re = /(?:^|,)\s*([^=;\s]+)=([^;,\s]*)/g;
+    let m;
+    while ((m = re.exec(line))) {
+      const name = m[1];
+      if (!Object.prototype.hasOwnProperty.call(map, name)) order.push(name);
+      map[name] = m[2];
+    }
+  });
+
+  const merged = order.filter(function (name) { return map[name] !== ""; })
+    .map(function (name) { return name + "=" + map[name]; }).join("; ");
+  if (!isLoginCookie(merged)) return;
+  const old = $persistentStore.read(storeKey);
+  if (old !== merged) {
+    $persistentStore.write(merged, storeKey);
+    $notification.post(site.name + " Cookie 已更新", "", "已同步登录响应中的最新 auth/saltkey");
+  }
+  console.log(site.name + " 响应 Cookie 已合并");
 }
 
 // ─────────────────── 每日登录领积分（cron 身份） ───────────────────
@@ -409,6 +468,14 @@ async function main() {
 
 if (typeof $request === "undefined" || $request === null) {
   main();           // cron 身份
+} else if (typeof $response !== "undefined" && $response !== null) {
+  // http-response 身份：合并登录响应中的 Set-Cookie，保证 auth/saltkey 配对。
+  try {
+    captureResponseCookie();
+  } catch (e) {
+    console.log("captureResponseCookie 异常: " + e);
+  }
+  $done({});
 } else {
   // http-request 身份：无论发生什么都必须 $done({}) 放行请求
   try {

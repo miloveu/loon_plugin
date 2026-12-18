@@ -1,7 +1,7 @@
 # Loon 插件：论坛每日登录领积分（网吧三国 583go + 死性不改BBS clxp）
 
 两个站都是 Discuz! 论坛，没有独立签到插件，积分靠**每日登录活跃 + 每日任务（天天打卡类）**。
-网吧三国已验证自动加分；死性不改BBS 的 Discuz 仅在 session->isnew 且 uid>0 时触发 daylogin 积分。v17 修正了“游客 Cookie 被误判为登录”的问题：必须保存非空 auth/saltkey，且页面必须出现真实用户 UID 或退出登录链接；同时剔除带前缀的旧 sid/ulastactivity，兼容普通 session 与 sessionclose 两种模式。通知会显示 UID、服务器新会话 Cookie 和积分记录复查结果。
+网吧三国已验证自动加分；死性不改BBS 的 Discuz 仅在 session->isnew 且 uid>0 时触发 daylogin 积分。v18 修正“游客 Cookie 被误判为登录”：必须保存非空 auth/saltkey，页面必须出现真实用户 UID 或退出登录链接；同时新增 http-response 脚本，在登录响应阶段合并 Set-Cookie，保证 auth 与 saltkey 来自同一次登录，避免缓存到不匹配的旧凭证。请求时剔除带前缀的旧 sid/ulastactivity，兼容普通 session 与 sessionclose 两种模式。通知会显示 UID、服务器新会话 Cookie 和积分记录复查结果。
 
 ## 文件（共 2 个）
 
