@@ -11,10 +11,12 @@
 //   2) http-request 抓取存入的 $persistentStore
 
 const UA =
-  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1";
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1";
 
 const REPO_RAW = "https://raw.githubusercontent.com/miloveu/loon_plugin/main/583goclxp/";
 const REPO_CDN = "https://cdn.jsdelivr.net/gh/miloveu/loon_plugin@main/583goclxp/";
+
+const RESULT_OK = "__SITE_RESULT_OK__";
 
 const SITES = [
   {
@@ -30,7 +32,8 @@ const SITES = [
     name: "死性不改BBS",
     key: "clxp",
     host: "clxp.net.cn",
-    home: "https://www.clxp.net.cn/forum.php",
+    // CLXP 必须同时带 URL 参数；只在 Cookie 里写 mobile=no 仍会返回手机版首页。
+    home: "https://www.clxp.net.cn/forum.php?mobile=no",
     // Discuz 只在 session->isnew 时触发 daylogin 加分；该站长期复用旧 sid 会话，
     // 因此请求时剔除 __sid 会话 Cookie、保留 auth/saltkey，让服务端每天新建会话。
     freshSession: true,
@@ -40,6 +43,8 @@ const SITES = [
       "home.php?mod=space&do=home",
       "home.php?mod=spacecp&ac=credit&showcredit=1",
     ],
+    // 明确指向积分明细，避免 showcredit=1 的 302 跳转和模板差异影响校验。
+    creditLogPath: "home.php?mod=spacecp&ac=credit&op=log&showcredit=1&mobile=no",
     cookieFiles: [REPO_RAW + "cookie_clxp.txt", REPO_CDN + "cookie_clxp.txt"],
   },
 ];
@@ -48,7 +53,8 @@ const SITES = [
 
 function captureCookie() {
   const headers = $request.headers || {};
-  const raw = headers["Cookie"] || headers["cookie"];
+  // Loon 可能把同名 Cookie 请求头保留为数组；不能只取第一项，否则可能只剩 saltkey。
+  const raw = headerValues(headers, "cookie").join("; ");
   const url = $request.url || "";
 
   if (!raw) {
@@ -111,14 +117,18 @@ function captureResponseCookie() {
     map[name] = part.slice(eq + 1).trim();
   });
 
-  setCookies.forEach(function (line) {
-    const re = /(?:^|,)\s*([^=;\s]+)=([^;,\s]*)/g;
-    let m;
-    while ((m = re.exec(line))) {
-      const name = m[1];
-      if (!Object.prototype.hasOwnProperty.call(map, name)) order.push(name);
-      map[name] = m[2];
-    }
+  setCookies.forEach(function (headerLine) {
+    // Loon 可能将多条 Set-Cookie 用换行拼成一个字符串；逐行解析，
+    // 同时兼容标准的多条响应头数组和单行内逗号分隔的格式。
+    String(headerLine).split(/\r?\n/).forEach(function (line) {
+      const re = /(?:^|,)\s*([^=;\s]+)=([^;,\s]*)/g;
+      let m;
+      while ((m = re.exec(line))) {
+        const name = m[1];
+        if (!Object.prototype.hasOwnProperty.call(map, name)) order.push(name);
+        map[name] = m[2];
+      }
+    });
   });
 
   const merged = order.filter(function (name) { return map[name] !== ""; })
@@ -137,7 +147,16 @@ function captureResponseCookie() {
 function httpGetDetailed(url, cookie) {
   return new Promise(function (resolve, reject) {
     $httpClient.get(
-      { url: url, headers: { "User-Agent": UA, Cookie: cookie || "" } },
+      {
+        url: url,
+        headers: {
+          "User-Agent": UA,
+          Cookie: cookie || "",
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "zh-CN,zh-Hans;q=0.9",
+          "Referer": url.replace(/\/[^/]*$/, "/forum.php"),
+        },
+      },
       // Loon/Surge 回调签名：function(error, response, body)，成功时 error 为 null
       function (error, response, body) {
         if (error) {
@@ -170,6 +189,40 @@ function headerValues(headers, name) {
     else if (value !== undefined && value !== null) values.push(String(value));
   });
   return values;
+}
+
+// 把本次响应中的 Set-Cookie 合并进请求 Cookie，后续页面沿用首页新建的 sid。
+function mergeResponseCookie(cookie, headers) {
+  const map = {};
+  const order = [];
+  cookie.split(";").forEach(function (part) {
+    const eq = part.indexOf("=");
+    if (eq < 1) return;
+    const name = part.slice(0, eq).trim();
+    if (!name) return;
+    if (!Object.prototype.hasOwnProperty.call(map, name)) order.push(name);
+    map[name] = part.slice(eq + 1).trim();
+  });
+  headerValues(headers, "set-cookie").forEach(function (headerLine) {
+    String(headerLine).split(/\r?\n/).forEach(function (line) {
+      const re = /(?:^|,)\s*([^=;\s]+)=([^;,\s]*)/g;
+      let m;
+      while ((m = re.exec(line))) {
+        const name = m[1];
+        const value = m[2];
+        if (!Object.prototype.hasOwnProperty.call(map, name)) order.push(name);
+        // 空值通常表示删除；保留旧值，避免把有效 auth/saltkey 清掉。
+        if (value) map[name] = value;
+      }
+    });
+  });
+  return order.map(function (name) { return name + "=" + map[name]; }).join("; ");
+}
+
+function setCookieValue(cookie, name, value) {
+  return cookie.split(";").filter(function (part) {
+    return part.trim().split("=")[0].toLowerCase() !== name.toLowerCase();
+  }).concat(name + "=" + value).join("; ");
 }
 
 function setCookieNames(headers) {
@@ -275,10 +328,12 @@ async function doSite(site) {
   const baseCookie = site.freshSession ? stripSessionCookie(cookie) : cookie;
   // mobile=no：Discuz 模板切换开关，强制返回电脑版页面（含 formhash/退出登录链接）
   // 否则脚本用 iPhone UA 会被返回手机版页面，缺少判断登录态所需的元素
-  const reqCookie = baseCookie + "; mobile=no";
+  let reqCookie = baseCookie + "; mobile=no";
 
   // 1. 访问论坛首页 —— 相当于每天登录一次；保留响应头用于当场确认是否新建会话。
   const homeResult = await httpGetDetailed(site.home, reqCookie);
+  // 首页响应通常会下发新的 sid/ulastactivity；必须沿用它，避免后续每个页面都另开会话。
+  reqCookie = setCookieValue(mergeResponseCookie(reqCookie, homeResult.headers), "mobile", "no");
   const homeBody = homeResult.body;
 
   // 严格登录态：必须是真实用户链接或退出登录链接。
@@ -317,7 +372,7 @@ async function doSite(site) {
   let beforeCreditCount = -1;
   if (site.creditPaths.length) {
     try {
-      const beforeBody = await httpGet(taskBase + "home.php?mod=spacecp&ac=credit&showcredit=1", reqCookie);
+      const beforeBody = await httpGet(taskBase + site.creditLogPath, reqCookie);
       beforeCreditCount = todayLoginCreditCount(beforeBody, new Date());
     } catch (e) {
       console.log("读取加分前积分记录失败: " + e.message);
@@ -387,20 +442,25 @@ async function doSite(site) {
     }
     let afterCreditCount = -1;
     try {
-      const afterBody = await httpGet(taskBase + "home.php?mod=spacecp&ac=credit&showcredit=1", reqCookie);
+      const afterBody = await httpGet(taskBase + site.creditLogPath, reqCookie);
       afterCreditCount = todayLoginCreditCount(afterBody, new Date());
     } catch (e) {
       console.log("复查积分记录失败: " + e.message);
     }
     if (beforeCreditCount >= 1) {
       lines.push("积分记录：今日已有“每天登录”记录（无需重复加分）");
-    } else if (beforeCreditCount >= 0 && afterCreditCount > beforeCreditCount) {
+      lines.push(RESULT_OK);
+    } else if (afterCreditCount >= 1) {
       lines.push("积分记录：✅ 本次新增“每天登录”记录");
+      lines.push(RESULT_OK);
     } else if (beforeCreditCount >= 0 && afterCreditCount === 0) {
       lines.push("积分记录：❌ 仍未新增，需换加分入口");
     } else {
-      lines.push("积分记录：无法解析（before=" + beforeCreditCount + ", after=" + afterCreditCount + "）");
+      lines.push("积分记录：无法解析（before=" + beforeCreditCount + ", after=" + afterCreditCount + "），下次触发会重试");
     }
+  } else {
+    // 583go 没有额外的积分明细校验入口，严格登录态通过即视为成功。
+    lines.push(RESULT_OK);
   }
   return lines.join("\n");
 }
@@ -448,10 +508,16 @@ async function main() {
       results.push("【" + site.name + "】\n❌ 执行异常: " + e.message);
     }
   }
-  const summary = results.join("\n\n");
-  const anyOk = summary.indexOf("✅") !== -1;
-  if (anyOk) {
+  // 只有每个站点都通过自身校验才写入完成日期；任一站点失败都允许当天后续触发重试。
+  const allOk = results.length === SITES.length && results.every(function (r) {
+    return r.indexOf(RESULT_OK) !== -1;
+  });
+  const summary = results.map(function (r) {
+    return r.split("\n").filter(function (line) { return line !== RESULT_OK; }).join("\n");
+  }).join("\n\n");
+  if (allOk) {
     $persistentStore.write(today, "lastSignDate");
+    $persistentStore.write("", "failNotifiedDate");
   } else if (!manual && $persistentStore.read("failNotifiedDate") === today) {
     console.log("今日失败通知已发过，静默跳过");
     $done();
