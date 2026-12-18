@@ -62,16 +62,16 @@ function captureCookie() {
     return;
   }
 
-  // 必须是非空的登录凭证。Discuz 游客也可能有 auth=/saltkey=，空 auth 不能保存。
-  if (!isLoginCookie(raw)) {
-    console.log("Cookie 无有效登录态（auth 为空或缺失），跳过保存 @ " + url);
+  // 先去重再校验：Discuz 游客也可能有 auth=/saltkey=，空值/deleted 不能保存。
+  const normalized = normalizeCookie(raw);
+  if (!isLoginCookie(normalized)) {
+    console.log("Cookie 无有效登录态（auth 为空、deleted 或缺失），跳过保存 @ " + url);
     return;
   }
   const site = SITES.find(function (s) { return url.indexOf(s.host) !== -1; });
   if (!site) return;
 
   const storeKey = site.key + "_cookie";
-  const normalized = normalizeCookie(raw);
   const old = $persistentStore.read(storeKey);
   if (old !== normalized) {
     $persistentStore.write(normalized, storeKey);
@@ -91,9 +91,12 @@ function normalizeCookie(raw) {
     const value = part.slice(eq + 1).trim();
     if (!name) return;
     if (!Object.prototype.hasOwnProperty.call(map, name)) order.push(name);
+    // 重复请求头顺序可能变化；空值/deleted 不覆盖已经拿到的有效值。
+    if (!isCookieValuePresent(value) && isCookieValuePresent(map[name])) return;
     map[name] = value;
   });
-  return order.map(function (name) { return name + "=" + map[name]; }).join("; ");
+  return order.filter(function (name) { return isCookieValuePresent(map[name]); })
+    .map(function (name) { return name + "=" + map[name]; }).join("; ");
 }
 
 // 在响应阶段合并 Set-Cookie，确保 auth 与 saltkey 来自同一次登录响应。
@@ -125,13 +128,15 @@ function captureResponseCookie() {
       let m;
       while ((m = re.exec(line))) {
         const name = m[1];
+        const value = m[2];
         if (!Object.prototype.hasOwnProperty.call(map, name)) order.push(name);
-        map[name] = m[2];
+        if (!isCookieValuePresent(value) && isCookieValuePresent(map[name])) return;
+        map[name] = value;
       }
     });
   });
 
-  const merged = order.filter(function (name) { return map[name] !== ""; })
+  const merged = order.filter(function (name) { return isCookieValuePresent(map[name]); })
     .map(function (name) { return name + "=" + map[name]; }).join("; ");
   if (!isLoginCookie(merged)) return;
   const old = $persistentStore.read(storeKey);
@@ -211,8 +216,8 @@ function mergeResponseCookie(cookie, headers) {
         const name = m[1];
         const value = m[2];
         if (!Object.prototype.hasOwnProperty.call(map, name)) order.push(name);
-        // 空值通常表示删除；保留旧值，避免把有效 auth/saltkey 清掉。
-        if (value) map[name] = value;
+        // 空值/deleted 通常表示删除；保留旧值，避免把有效 auth/saltkey 清掉。
+        if (isCookieValuePresent(value)) map[name] = value;
       }
     });
   });
@@ -241,19 +246,27 @@ function cookieNames(cookie) {
   }).filter(Boolean));
 }
 
+function isCookieValuePresent(value) {
+  return !!value && String(value).trim().toLowerCase() !== "deleted";
+}
+
 function isLoginCookie(s) {
   if (!s) return false;
-  let hasAuth = false;
-  let hasSaltkey = false;
+  let authPrefix = null;
+  let saltkeyPrefix = null;
   s.split(";").forEach(function (part) {
     const eq = part.indexOf("=");
     if (eq < 1) return;
     const name = part.slice(0, eq).trim();
     const value = part.slice(eq + 1).trim();
-    if (/^(?:.+_)?auth$/i.test(name) && value) hasAuth = true;
-    if (/^(?:.+_)?saltkey$/i.test(name) && value) hasSaltkey = true;
+    if (!isCookieValuePresent(value)) return;
+    const authMatch = name.match(/^(.*)auth$/i);
+    const saltkeyMatch = name.match(/^(.*)saltkey$/i);
+    // auth 与 saltkey 必须来自同一个 Discuz 前缀，避免不同站点/不同实例交叉配对。
+    if (authMatch) authPrefix = authMatch[1].toLowerCase();
+    if (saltkeyMatch) saltkeyPrefix = saltkeyMatch[1].toLowerCase();
   });
-  return hasAuth && hasSaltkey;
+  return authPrefix !== null && authPrefix === saltkeyPrefix;
 }
 
 function uniq(arr) {
