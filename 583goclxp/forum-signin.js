@@ -56,9 +56,9 @@ function captureCookie() {
     return;
   }
 
-  // Discuz 登录态特征：同时包含 auth 和 saltkey
-  if (!/auth=/.test(raw) || !/saltkey=/.test(raw)) {
-    console.log("Cookie 无登录态特征，跳过保存 @ " + url);
+  // 必须是非空的登录凭证。Discuz 游客也可能有 auth=/saltkey=，空 auth 不能保存。
+  if (!isLoginCookie(raw)) {
+    console.log("Cookie 无有效登录态（auth 为空或缺失），跳过保存 @ " + url);
     return;
   }
   const site = SITES.find(function (s) { return url.indexOf(s.host) !== -1; });
@@ -130,7 +130,18 @@ function cookieNames(cookie) {
 }
 
 function isLoginCookie(s) {
-  return /auth=/.test(s) && /saltkey=/.test(s);
+  if (!s) return false;
+  let hasAuth = false;
+  let hasSaltkey = false;
+  s.split(";").forEach(function (part) {
+    const eq = part.indexOf("=");
+    if (eq < 1) return;
+    const name = part.slice(0, eq).trim();
+    const value = part.slice(eq + 1).trim();
+    if (/^(?:.+_)?auth$/i.test(name) && value) hasAuth = true;
+    if (/^(?:.+_)?saltkey$/i.test(name) && value) hasSaltkey = true;
+  });
+  return hasAuth && hasSaltkey;
 }
 
 function uniq(arr) {
@@ -176,16 +187,24 @@ async function resolveCookie(site) {
 // 去掉 Discuz 的会话 Cookie，并强制 ulastactivity 过期。
 // 普通 session 模式靠移除 sid 触发新会话；sessionclose 模式则靠 ulastactivity 判断新登录。
 function stripSessionCookie(cookie) {
-  const kept = cookie.split(";").map(function (part) {
+  const parts = cookie.split(";").map(function (part) {
     return part.trim();
   }).filter(function (part) {
     if (!part) return false;
     const name = part.split("=")[0].trim();
-    return !/^(?:.*_)?sid$/i.test(name) && !/^ulastactivity$/i.test(name);
+    return !/^(?:.*_)?sid$/i.test(name) && !/^(?:.*_)?ulastactivity$/i.test(name);
   });
-  // sessionclose 模式直接读取该值，不校验签名；过期时间会令 session->isnew=true。
-  kept.push("ulastactivity=1|0");
-  return kept.join("; ");
+  // sessionclose 必须覆盖带 Cookie 前缀的 ulastactivity；裸 ulastactivity 会被服务端忽略。
+  let prefix = "";
+  for (const part of parts) {
+    const name = part.split("=")[0].trim();
+    if (/^(?:.+_)?auth$/i.test(name)) {
+      prefix = name.replace(/auth$/i, "");
+      break;
+    }
+  }
+  parts.push(prefix + "ulastactivity=1|0");
+  return parts.join("; ");
 }
 
 async function doSite(site) {
@@ -203,21 +222,26 @@ async function doSite(site) {
   const homeResult = await httpGetDetailed(site.home, reqCookie);
   const homeBody = homeResult.body;
 
-  // Discuz 登录态特征：页面上存在退出登录链接（兼容手机版模板）
-  const hasLogout = /mod=logging&action=logout|logging&action=logout|退出/.test(homeBody);
+  // 严格登录态：必须是真实用户链接或退出登录链接。
+  // “个人中心”等导航文字游客页面也有，不能作为已登录证据。
+  const hasLogout = /href=["'][^"']*(?:member\.php)?\?[^"']*mod=logging[^"']*action=logout/i.test(homeBody) ||
+    /href=["'][^"']*mod=logging&action=logout/i.test(homeBody);
+  const uidMatch = homeBody.match(/space-uid-(\d+)/i) ||
+    homeBody.match(/space\.php\?[^"'>]*uid=(\d+)/i) ||
+    homeBody.match(/home\.php\?[^"'>]*(?:&|\?)uid=(\d+)/i);
   const hasHash = /formhash=/.test(homeBody);
-  const hasUid = /space-uid-\d+|uid=\d+&|member_center|个人中心/.test(homeBody);
-  const isMobilePage = /手机版|mobile=/.test(homeBody);
-  const loggedIn = hasLogout || (hasHash && hasUid) || (hasUid && isMobilePage);
+  const loggedIn = hasLogout || !!uidMatch;
   if (!loggedIn) {
     return (
-      "❌ Cookie 已失效或未检测到登录态（来源: " + resolved.from + "），请在 Safari 重新登录该网站\n" +
-      "[诊断] logout=" + hasLogout + " formhash=" + hasHash + " uid=" + hasUid + " cookieLen=" + cookie.length
+      "❌ Cookie 已失效或当前为游客（来源: " + resolved.from + "）。请打开抓取开关，用 Safari 重新登录后浏览一页\n" +
+      "[诊断] logout=" + hasLogout + " strictUid=" + (uidMatch ? uidMatch[1] : "无") +
+      " formhash=" + hasHash + " authValid=" + isLoginCookie(cookie) +
+      " cookieNames=" + cookieNames(cookie).join("/")
     );
   }
 
   const hashMatch = homeBody.match(/formhash=([a-zA-Z0-9]+)/);
-  const lines = ["✅ 每日登录成功（Cookie 来源: " + resolved.from + "）"];
+  const lines = ["✅ 每日登录成功（Cookie 来源: " + resolved.from + "，UID: " + (uidMatch ? uidMatch[1] : "已识别") + "）"];
   if (site.freshSession) {
     const sentNames = cookieNames(reqCookie);
     const newCookies = setCookieNames(homeResult.headers);

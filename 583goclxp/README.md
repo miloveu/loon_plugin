@@ -1,7 +1,7 @@
 # Loon 插件：论坛每日登录领积分（网吧三国 583go + 死性不改BBS clxp）
 
 两个站都是 Discuz! 论坛，没有独立签到插件，积分靠**每日登录活跃 + 每日任务（天天打卡类）**。
-网吧三国已验证自动加分；死性不改BBS 的 Discuz 仅在 session->isnew 时触发 daylogin 积分。v16 会剔除旧 `sid` 并强制 `ulastactivity` 过期，兼容普通 session 与 sessionclose 两种模式；通知会显示服务器是否下发新会话 Cookie，以及积分记录前后数量，便于当场定位。
+网吧三国已验证自动加分；死性不改BBS 的 Discuz 仅在 session->isnew 且 uid>0 时触发 daylogin 积分。v17 修正了“游客 Cookie 被误判为登录”的问题：必须保存非空 auth/saltkey，且页面必须出现真实用户 UID 或退出登录链接；同时剔除带前缀的旧 sid/ulastactivity，兼容普通 session 与 sessionclose 两种模式。通知会显示 UID、服务器新会话 Cookie 和积分记录复查结果。
 
 ## 文件（共 2 个）
 
@@ -27,7 +27,7 @@
 2. Safari 打开 `http://www.583go.com/` 登录，登录后再点开一两个页面 → 弹「网吧三国 Cookie 已保存」；
 3. 同样登录 `https://www.clxp.net.cn/` → 弹「死性不改BBS Cookie 已保存」。
 
-> 注意：脚本只保存带 `auth=`/`saltkey=` 登录态的 Cookie，未登录浏览不会弹通知，属正常。
+> 注意：脚本只保存**非空** `auth=`/`saltkey=` 的登录 Cookie；游客 Cookie 不会保存。若更新后提示游客/失效，请打开抓取开关，退出并重新登录，再浏览一页覆盖旧缓存。
 
 ## 验证 / 手动运行
 
