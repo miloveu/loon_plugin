@@ -185,6 +185,71 @@ function httpGet(url, cookie) {
   return httpGetDetailed(url, cookie).then(function (r) { return r.body; });
 }
 
+// 真正提交登录表单；单独关闭自动跳转，以便读取登录响应下发的 auth/saltkey。
+function httpPostDetailed(url, cookie, body, referer) {
+  return new Promise(function (resolve, reject) {
+    $httpClient.post(
+      {
+        url: url,
+        body: body,
+        timeout: 25000,
+        "auto-redirect": false,
+        "auto-cookie": true,
+        headers: {
+          "User-Agent": UA,
+          Cookie: cookie || "",
+          "Content-Type": "application/x-www-form-urlencoded",
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "zh-CN,zh-Hans;q=0.9",
+          "Referer": referer,
+          "Origin": "https://www.clxp.net.cn",
+        },
+      },
+      function (error, response, data) {
+        if (error) reject(new Error(String(error) + " @ " + url));
+        else resolve({
+          body: data || "",
+          status: response && response.status ? response.status : 0,
+          headers: (response && response.headers) || {},
+        });
+      }
+    );
+  });
+}
+
+function getArgumentValue(key) {
+  if (typeof $argument === "string") {
+    const m = $argument.match(new RegExp("(?:^|[?&])" + key + "=([^&]*)"));
+    return m ? decodeURIComponent(m[1]) : "";
+  }
+  if ($argument && typeof $argument === "object") {
+    const value = $argument[key];
+    return value === null || value === undefined ? "" : String(value).trim();
+  }
+  return "";
+}
+
+function clxpCredentials() {
+  return {
+    username: getArgumentValue("clxp_username"),
+    password: getArgumentValue("clxp_password"),
+  };
+}
+
+function hiddenInput(html, name) {
+  const re = new RegExp("<input\\b[^>]*\\bname\\s*=\\s*['\"]" + name + "['\"][^>]*>", "i");
+  const tag = html.match(re);
+  if (!tag) return "";
+  const value = tag[0].match(/\bvalue\s*=\s*['\"]([^'\"]*)['\"]/i);
+  return value ? value[1] : "";
+}
+
+function loginFormAction(html) {
+  const form = html.match(/<form\b[^>]*\bid\s*=\s*['\"]loginform['\"][^>]*>/i);
+  const action = form && form[0].match(/\baction\s*=\s*['\"]([^'\"]+)['\"]/i);
+  return action ? action[1].replace(/&amp;/g, "&") : "";
+}
+
 function headerValues(headers, name) {
   const wanted = name.toLowerCase();
   const values = [];
@@ -333,7 +398,92 @@ function stripSessionCookie(cookie) {
   return parts.join("; ");
 }
 
+async function doSiteWithPassword(site, credentials) {
+  const loginUrl = "https://www.clxp.net.cn/member.php?mod=logging&action=login&mobile=no";
+  const logUrl = "https://www.clxp.net.cn/" + site.creditLogPath;
+  let beforeCreditCount = -1;
+  // 已有 Cookie 时先记录登录前状态；没有 Cookie 也不影响账号密码登录。
+  try {
+    const resolved = await resolveCookie(site);
+    if (resolved) {
+      beforeCreditCount = todayLoginCreditCount(await httpGet(logUrl, resolved.cookie), new Date());
+    }
+  } catch (e) {
+    console.log("账号密码登录前读取积分记录失败: " + e.message);
+  }
+
+  // 先获取匿名会话和一次性 formhash/loginhash，避免复用旧 sid。
+  const formPage = await httpGetDetailed(loginUrl, "");
+  const action = loginFormAction(formPage.body);
+  const formhash = hiddenInput(formPage.body, "formhash");
+  if (!action || !formhash) {
+    return "❌ 未获取到登录表单（formhash 缺失），本次未提交登录";
+  }
+  const postUrl = action.indexOf("http") === 0 ? action : "https://www.clxp.net.cn/" + action.replace(/^\/+/, "");
+  const referer = hiddenInput(formPage.body, "referer") || loginUrl;
+  const cookietime = hiddenInput(formPage.body, "cookietime") || "2592000";
+  const fastloginfield = hiddenInput(formPage.body, "fastloginfield") || "username";
+  const formBody = [
+    "username=" + encodeURIComponent(credentials.username),
+    "password=" + encodeURIComponent(credentials.password),
+    "formhash=" + encodeURIComponent(formhash),
+    "referer=" + encodeURIComponent(referer),
+    "fastloginfield=" + encodeURIComponent(fastloginfield),
+    "cookietime=" + encodeURIComponent(cookietime),
+    "questionid=0",
+    "answer=",
+  ].join("&");
+
+  let reqCookie = mergeResponseCookie("", formPage.headers) + "; mobile=no";
+  const loginResult = await httpPostDetailed(postUrl, reqCookie, formBody, loginUrl);
+  reqCookie = mergeResponseCookie(reqCookie, loginResult.headers);
+  if (/登录失败|密码错误|用户名不存在|请填写验证码|验证码错误/.test(loginResult.body)) {
+    return "❌ CLXP 登录提交被拒绝，请检查账号密码；若网站要求验证码，请先在浏览器完成一次登录";
+  }
+  if (!isLoginCookie(reqCookie)) {
+    return "❌ CLXP 登录响应未包含有效 auth/saltkey（HTTP " + loginResult.status + "），请检查账号密码";
+  }
+
+  // 登录后访问一次论坛首页，同时合并跳转页面可能补充的会话 Cookie。
+  const home = await httpGetDetailed(site.home, reqCookie);
+  reqCookie = mergeResponseCookie(reqCookie, home.headers);
+  const uidMatch = home.body.match(/space-uid-(\d+)/i) ||
+    home.body.match(/space\.php\?[^"'>]*uid=(\d+)/i) ||
+    home.body.match(/home\.php\?[^"'>]*(?:&|\?)uid=(\d+)/i);
+  const hasLogout = /mod=logging[^"']*action=logout|action=logout[^"']*mod=logging/i.test(home.body);
+  if (!uidMatch && !hasLogout) {
+    return "❌ CLXP 登录请求已提交，但页面未确认真实登录态（HTTP " + home.status + "）";
+  }
+
+  // 保存最新登录 Cookie，供抓取关闭后的状态检查使用。
+  $persistentStore.write(normalizeCookie(reqCookie), site.key + "_cookie");
+  const lines = [
+    "✅ CLXP 账号密码登录成功（UID: " + (uidMatch ? uidMatch[1] : "已识别") + "，HTTP " + loginResult.status + "）",
+  ];
+  let afterCreditCount = -1;
+  try {
+    afterCreditCount = todayLoginCreditCount(await httpGet(logUrl, reqCookie), new Date());
+  } catch (e) {
+    lines.push("积分记录复查失败: " + e.message);
+  }
+  if (afterCreditCount >= 1) {
+    lines.push(beforeCreditCount >= 1
+      ? "积分记录：✅ 今日已有“每天登录”记录（无需重复加分）"
+      : "积分记录：✅ 本次登录新增“每天登录”记录");
+    lines.push(RESULT_OK);
+  } else {
+    lines.push("积分记录：❌ 登录成功，但今日仍未查到“每天登录”记录（before=" + beforeCreditCount + ", after=" + afterCreditCount + "）");
+  }
+  return lines.join("\n");
+}
+
 async function doSite(site) {
+  if (site.key === "clxp") {
+    const credentials = clxpCredentials();
+    if (credentials.username && credentials.password) {
+      return doSiteWithPassword(site, credentials);
+    }
+  }
   const resolved = await resolveCookie(site);
   if (!resolved) {
     return "❌ 没有 Cookie。请用 Safari 登录一次该网站（保持 Loon 开启），或在仓库上传 cookie 文件";
