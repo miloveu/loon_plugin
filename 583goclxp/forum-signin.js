@@ -17,6 +17,7 @@ const REPO_RAW = "https://raw.githubusercontent.com/miloveu/loon_plugin/main/583
 const REPO_CDN = "https://cdn.jsdelivr.net/gh/miloveu/loon_plugin@main/583goclxp/";
 
 const RESULT_OK = "__SITE_RESULT_OK__";
+const MAX_AUTO_ATTEMPTS = 3;
 
 const SITES = [
   {
@@ -342,6 +343,7 @@ async function doSite(site) {
   // mobile=no：Discuz 模板切换开关，强制返回电脑版页面（含 formhash/退出登录链接）
   // 否则脚本用 iPhone UA 会被返回手机版页面，缺少判断登录态所需的元素
   let reqCookie = baseCookie + "; mobile=no";
+  const initialCookieNames = cookieNames(reqCookie);
 
   // 1. 访问论坛首页 —— 相当于每天登录一次；保留响应头用于当场确认是否新建会话。
   const homeResult = await httpGetDetailed(site.home, reqCookie);
@@ -368,14 +370,15 @@ async function doSite(site) {
   }
 
   const hashMatch = homeBody.match(/formhash=([a-zA-Z0-9]+)/);
-  const lines = ["✅ 每日登录成功（Cookie 来源: " + resolved.from + "，UID: " + (uidMatch ? uidMatch[1] : "已识别") + "）"];
+  const lines = [site.creditPaths.length
+    ? "登录态正常（Cookie 来源: " + resolved.from + "，UID: " + (uidMatch ? uidMatch[1] : "已识别") + "），等待积分记录确认"
+    : "✅ 每日登录成功（Cookie 来源: " + resolved.from + "，UID: " + (uidMatch ? uidMatch[1] : "已识别") + "）"];
   if (site.freshSession) {
-    const sentNames = cookieNames(reqCookie);
     const newCookies = setCookieNames(homeResult.headers);
     lines.push(
       "会话诊断：HTTP " + homeResult.status +
-      "，发送 sid=" + (sentNames.some(function (n) { return /^(?:.*_)?sid$/i.test(n); }) ? "有" : "无") +
-      "，ulastactivity=" + (sentNames.indexOf("ulastactivity") !== -1 ? "有" : "无") +
+      "，首次发送 sid=" + (initialCookieNames.some(function (n) { return /^(?:.*_)?sid$/i.test(n); }) ? "有" : "无") +
+      "，ulastactivity=" + (initialCookieNames.some(function (n) { return /^(?:.*_)?ulastactivity$/i.test(n); }) ? "有" : "无") +
       "，服务器新会话Cookie=" + (newCookies.length ? newCookies.join("/") : "无")
     );
   }
@@ -461,13 +464,13 @@ async function doSite(site) {
       console.log("复查积分记录失败: " + e.message);
     }
     if (beforeCreditCount >= 1) {
-      lines.push("积分记录：今日已有“每天登录”记录（无需重复加分）");
+      lines.push("积分记录：✅ 今日已有“每天登录”记录（无需重复加分）");
       lines.push(RESULT_OK);
     } else if (afterCreditCount >= 1) {
       lines.push("积分记录：✅ 本次新增“每天登录”记录");
       lines.push(RESULT_OK);
     } else if (beforeCreditCount >= 0 && afterCreditCount === 0) {
-      lines.push("积分记录：❌ 仍未新增，需换加分入口");
+      lines.push("积分记录：❌ 登录态正常，但 Cookie 模式未触发加分；明天继续尝试");
     } else {
       lines.push("积分记录：无法解析（before=" + beforeCreditCount + ", after=" + afterCreditCount + "），下次触发会重试");
     }
@@ -496,11 +499,20 @@ async function main() {
   const now = new Date();
   const today = fmtDate(now);
   const manual = typeof $argument === "string" && $argument === "manual";
+  let attemptCount = 0;
 
   // 自动模式：今天已签到、或还没到随机时刻 → 静默跳过（cron 每小时的非整点分钟触发）
   if (!manual) {
     if ($persistentStore.read("lastSignDate") === today) {
       console.log("今日已签到，跳过 " + today);
+      $done();
+      return;
+    }
+    if ($persistentStore.read("signAttemptDate") === today) {
+      attemptCount = Number($persistentStore.read("signAttemptCount")) || 0;
+    }
+    if (attemptCount >= MAX_AUTO_ATTEMPTS) {
+      console.log("今日已尝试 " + MAX_AUTO_ATTEMPTS + " 次，不再自动重试 " + today);
       $done();
       return;
     }
@@ -531,11 +543,17 @@ async function main() {
   if (allOk) {
     $persistentStore.write(today, "lastSignDate");
     $persistentStore.write("", "failNotifiedDate");
-  } else if (!manual && $persistentStore.read("failNotifiedDate") === today) {
-    console.log("今日失败通知已发过，静默跳过");
-    $done();
-    return;
-  } else {
+    $persistentStore.write("", "signAttemptDate");
+    $persistentStore.write("0", "signAttemptCount");
+  } else if (!manual) {
+    attemptCount += 1;
+    $persistentStore.write(today, "signAttemptDate");
+    $persistentStore.write(String(attemptCount), "signAttemptCount");
+    if ($persistentStore.read("failNotifiedDate") === today) {
+      console.log("今日失败通知已发过，静默跳过（第 " + attemptCount + " 次尝试）");
+      $done();
+      return;
+    }
     $persistentStore.write(today, "failNotifiedDate");
   }
   $notification.post("每日登录领积分 " + today, "", summary);

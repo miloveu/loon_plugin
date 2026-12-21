@@ -1,7 +1,7 @@
 # Loon 插件：论坛每日登录领积分（网吧三国 583go + 死性不改BBS clxp）
 
 两个站都是 Discuz! 论坛，没有独立签到插件，积分靠**每日登录活跃 + 每日任务（天天打卡类）**。
-网吧三国已验证自动加分；死性不改BBS 的 Discuz 仅在 session->isnew 且 uid>0 时触发 daylogin 积分。v19 修正“游客 Cookie 被误判为登录”：必须保存非空 auth/saltkey，页面必须出现真实用户 UID 或退出登录链接；同时新增 http-response 脚本，在登录响应阶段合并 Set-Cookie，保证 auth 与 saltkey 来自同一次登录，避免缓存到不匹配的旧凭证。请求时剔除带前缀的旧 sid/ulastactivity，兼容普通 session 与 sessionclose 两种模式；首页新建 sid 后会沿用到后续页面，避免每个页面都另开会话。通知会显示 UID、服务器新会话 Cookie 和积分记录复查结果。只有两站都通过自身校验才写入当天完成标记，CLXP 未确认积分记录时当天后续触发仍会重试。v20 进一步拒绝 `auth=deleted`，并要求 auth/saltkey 的 Discuz 前缀一致，避免退出登录或异常响应污染 Cookie 缓存。
+网吧三国已验证自动加分；死性不改BBS 的 Discuz 仅在 session->isnew 且 uid>0 时触发 daylogin 积分。v19 修正“游客 Cookie 被误判为登录”：必须保存非空 auth/saltkey，页面必须出现真实用户 UID 或退出登录链接；同时新增 http-response 脚本，在登录响应阶段合并 Set-Cookie，保证 auth 与 saltkey 来自同一次登录，避免缓存到不匹配的旧凭证。请求时剔除带前缀的旧 sid/ulastactivity，兼容普通 session 与 sessionclose 两种模式；首页新建 sid 后会沿用到后续页面，避免每个页面都另开会话。通知会显示 UID、服务器新会话 Cookie 和积分记录复查结果。只有两站都通过自身校验才写入当天完成标记，CLXP 未确认积分记录时当天后续触发仍会重试。v20 进一步拒绝 `auth=deleted`，并要求 auth/saltkey 的 Discuz 前缀一致，避免退出登录或异常响应污染 Cookie 缓存。v21 修正 sid 诊断统计，CLXP 只有在积分记录确认后才显示成功；自动失败最多尝试 3 次，避免频繁请求。
 
 ## 文件（共 2 个）
 
@@ -35,7 +35,8 @@ Loon → 首页 → 「脚本任务」→ 「手动签到测试」→ ▶ 运行
 
 ```
 【网吧三国】✅ 每日登录成功（Cookie 来源: 抓取缓存）
-【死性不改BBS】✅ 每日登录成功（Cookie 来源: 抓取缓存）
+【死性不改BBS】登录态正常（Cookie 来源: 抓取缓存，UID: 285），等待积分记录确认
+积分记录：✅ 今日已有“每天登录”记录（无需重复加分）
 ```
 
 「今日暂无可领取的任务」只是没有额外的任务可领，不等于积分一定已加分；死性不改BBS 的结果请看通知里的「积分记录：…」这一行。
@@ -48,7 +49,7 @@ Loon → 首页 → 「脚本任务」→ 「手动签到测试」→ ▶ 运行
 - **为什么这样设计**：cron 表达式不支持"随机时刻单次触发"，所以 cron 设为白天
   **每小时的 6 个非整点分钟各触发一次**（:03/:13/:23/:33/:43/:53），脚本内部按日期算出当天的
   随机目标时刻，未到点/今天已签到就静默跳过（不通知），到点后的第一次触发才真正签到，
-  当天最后一次触发为兜底保证当天必签——成功时**每天只签一次**，且时间点每天不一样、不是整点；若某站未确认加分，后续触发会重试，避免一次误报成功后整天不再尝试；
+  当天最后一次触发为兜底保证当天必签——成功时**每天只签一次**，且时间点每天不一样、不是整点；若某站未确认加分，当天最多自动重试 3 次，避免一次误报成功后整天不再尝试，也避免频繁刷请求；
 - 想立刻补签或测试：用「手动签到测试」入口，不受随机时刻限制，随时可点；
 - 通知出现「❌ Cookie 已失效」时，用 Safari 重新登录该网站一次即可
   （Discuz Cookie 一般可用几周到几个月）。
@@ -72,10 +73,10 @@ Loon → 首页 → 「脚本任务」→ 「手动签到测试」→ ▶ 运行
 
 ```ini
 [Script]
-http-request ^https?:\/\/(www\.)?583go\.com  script-path=…/583goclxp/forum-signin.js?v=20,tag=583go-Cookie,…
-http-request ^https?:\/\/(www\.)?clxp\.net\.cn script-path=…/583goclxp/forum-signin.js?v=20,tag=clxp-Cookie,…
-cron "3,13,23,33,43,53 8-19 * * *" script-path=…/583goclxp/forum-signin.js?v=20,tag=每日登录领积分,argument="auto",…
-generic script-path=…/583goclxp/forum-signin.js?v=20,tag=手动签到测试,argument="manual",…
+http-request ^https?:\/\/(www\.)?583go\.com  script-path=…/583goclxp/forum-signin.js?v=21,tag=583go-Cookie,…
+http-request ^https?:\/\/(www\.)?clxp\.net\.cn script-path=…/583goclxp/forum-signin.js?v=21,tag=clxp-Cookie,…
+cron "3,13,23,33,43,53 8-19 * * *" script-path=…/583goclxp/forum-signin.js?v=21,tag=每日登录领积分,argument="auto",…
+generic script-path=…/583goclxp/forum-signin.js?v=21,tag=手动签到测试,argument="manual",…
 
 [Rule]
 DOMAIN-SUFFIX,583go.com,DIRECT
