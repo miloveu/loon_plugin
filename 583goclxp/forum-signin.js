@@ -271,6 +271,28 @@ async function followLoginRedirects(initialResult, initialUrl, cookie) {
 }
 
 // 失败诊断只输出固定错误关键词、Cookie 名称和页面类型，不输出账号密码或 Cookie 值。
+function cookieValueState(value) {
+  if (!value) return "empty";
+  const normalized = String(value).trim().replace(/^"|"$/g, "");
+  if (!normalized) return "empty";
+  if (normalized.toLowerCase() === "deleted") return "deleted";
+  return "present";
+}
+
+function credentialDiagnostic(cookie) {
+  const auth = [];
+  const saltkey = [];
+  String(cookie || "").split(";").forEach(function (part) {
+    const eq = part.indexOf("=");
+    if (eq < 1) return;
+    const name = part.slice(0, eq).trim();
+    const value = part.slice(eq + 1).trim();
+    if (/^(.+_)?auth$/i.test(name)) auth.push({ prefix: (name.match(/^(.+_)?auth$/i)[1] || "").toLowerCase(), state: cookieValueState(value) });
+    if (/^(.+_)?saltkey$/i.test(name)) saltkey.push({ prefix: (name.match(/^(.+_)?saltkey$/i)[1] || "").toLowerCase(), state: cookieValueState(value) });
+  });
+  return { auth: auth, saltkey: saltkey, accepted: isLoginCookie(cookie) };
+}
+
 function safeLoginDiagnostic(flow) {
   const body = flow.result.body || "";
   const keywords = uniq(body.match(/登录失败|密码错误|用户名不存在|用户不存在|验证码|安全验证|账号激活|用户禁用|请稍后|登录受限/g) || []);
@@ -284,6 +306,7 @@ function safeLoginDiagnostic(flow) {
     hasLoginForm: /id=["']loginform["']/i.test(body),
     errorKeywords: keywords,
     cookieNames: cookieNames(flow.cookie),
+    credentials: credentialDiagnostic(flow.cookie),
   });
 }
 
