@@ -267,7 +267,24 @@ async function followLoginRedirects(initialResult, initialUrl, cookie) {
     currentUrl = nextUrl;
     statuses.push(result.status);
   }
-  return { result: result, cookie: reqCookie, statuses: statuses };
+  return { result: result, cookie: reqCookie, statuses: statuses, finalUrl: currentUrl };
+}
+
+// 失败诊断只输出固定错误关键词、Cookie 名称和页面类型，不输出账号密码或 Cookie 值。
+function safeLoginDiagnostic(flow) {
+  const body = flow.result.body || "";
+  const keywords = uniq(body.match(/登录失败|密码错误|用户名不存在|用户不存在|验证码|安全验证|账号激活|用户禁用|请稍后|登录受限/g) || []);
+  const titleMatch = body.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const title = titleMatch ? titleMatch[1].replace(/<[^>]+>/g, "").trim().slice(0, 60) : "无";
+  const path = flow.finalUrl.split("?")[0].replace(/^https?:\/\/www\.clxp\.net\.cn/i, "");
+  return "；诊断=" + JSON.stringify({
+    status: flow.statuses.join("→"),
+    landingPath: path || "/",
+    title: title,
+    hasLoginForm: /id=["']loginform["']/i.test(body),
+    errorKeywords: keywords,
+    cookieNames: cookieNames(flow.cookie),
+  });
 }
 
 function hiddenInput(html, name) {
@@ -474,10 +491,10 @@ async function doSiteWithPassword(site, credentials) {
   const redirectFlow = await followLoginRedirects(loginResult, postUrl, reqCookie);
   reqCookie = redirectFlow.cookie;
   if (/登录失败|密码错误|用户名不存在|请填写验证码|验证码错误/.test(loginResult.body + redirectFlow.result.body)) {
-    return "❌ CLXP 登录提交被拒绝，请检查账号密码；若网站要求验证码，请先在浏览器完成一次登录";
+    return "❌ CLXP 登录提交被拒绝，请检查账号密码；若网站要求验证码，请先在浏览器完成一次登录" + safeLoginDiagnostic(redirectFlow);
   }
   if (!isLoginCookie(reqCookie)) {
-    return "❌ CLXP 登录响应未包含有效 auth/saltkey（HTTP " + redirectFlow.statuses.join("→") + "）。若反复出现，请确认用户名密码无误；如网站要求验证码，需先在浏览器登录";
+    return "❌ CLXP 登录后未获得有效 auth/saltkey（HTTP " + redirectFlow.statuses.join("→") + "）" + safeLoginDiagnostic(redirectFlow);
   }
 
   // 登录后访问一次论坛首页，同时合并跳转页面可能补充的会话 Cookie。
