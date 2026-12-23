@@ -11,17 +11,17 @@ clxp_password = input,type=string,tag=CLXP 密码（可留空）,desc=明文保�
 # Loon 官方脚本语法：http-request <URL正则> script-path=...,tag=...,enable=true
 # 地址带 ?v=N 版本参数，用于强制 Loon 刷新脚本缓存（每次更新脚本时递增 N）
 [Script]
-http-request ^https?:\/\/(www\.)?583go\.com script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/583goclxp/forum-signin.js?v=25,tag=583go-Cookie,requires-body=false,timeout=10,enable={cookie_capture}
-http-request ^https?:\/\/(www\.)?clxp\.net\.cn script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/583goclxp/forum-signin.js?v=25,tag=clxp-Cookie,requires-body=false,timeout=10,enable={cookie_capture}
+http-request ^https?:\/\/(www\.)?583go\.com script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/583goclxp/forum-signin.js?v=26,tag=583go-Cookie,requires-body=false,timeout=10,enable={cookie_capture}
+http-request ^https?:\/\/(www\.)?clxp\.net\.cn script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/583goclxp/forum-signin.js?v=26,tag=clxp-Cookie,requires-body=false,timeout=10,enable={cookie_capture}
 # 响应阶段同步登录 Set-Cookie，避免请求阶段抓到旧 auth/新 saltkey 的不匹配组合
-http-response ^https?:\/\/(www\.)?583go\.com script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/583goclxp/forum-signin.js?v=25,tag=583go-Cookie响应,requires-body=false,timeout=10,enable={cookie_capture}
-http-response ^https?:\/\/(www\.)?clxp\.net\.cn script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/583goclxp/forum-signin.js?v=25,tag=clxp-Cookie响应,requires-body=false,timeout=10,enable={cookie_capture}
+http-response ^https?:\/\/(www\.)?583go\.com script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/583goclxp/forum-signin.js?v=26,tag=583go-Cookie响应,requires-body=false,timeout=10,enable={cookie_capture}
+http-response ^https?:\/\/(www\.)?clxp\.net\.cn script-path=https://raw.githubusercontent.com/miloveu/loon_plugin/main/583goclxp/forum-signin.js?v=26,tag=clxp-Cookie响应,requires-body=false,timeout=10,enable={cookie_capture}
 # 随机时间签到：白天每小时的 6 个非整点分钟触发（:03/:13/:23/:33/:43/:53），
 # 脚本按当天伪随机时刻挑一个真正签到（分钟绝不为整点），当天最后一次触发为兜底
-cron "3,13,23,33,43,53 8-19 * * *" then script("https://raw.githubusercontent.com/miloveu/loon_plugin/main/583goclxp/forum-signin.js?v=25", {${clxp_username}, ${clxp_password}}) with tag="每日登录领积分", timeout=120, enable=true
+cron "3,13,23,33,43,53 8-19 * * *" then script("https://raw.githubusercontent.com/miloveu/loon_plugin/main/583goclxp/forum-signin.js?v=26", {${clxp_username}, ${clxp_password}}) with tag="每日登录领积分", timeout=120, enable=true
 
 # 手动运行入口：出现在 Loon 首页「脚本任务」里，随时点 ▶ 立即签到一次（不受随机时刻限制，用于补签/测试）
-generic then script("https://raw.githubusercontent.com/miloveu/loon_plugin/main/583goclxp/forum-signin.js?v=25", {${clxp_username}, ${clxp_password}}) with tag="手动签到测试", timeout=120, enable=true
+generic then script("https://raw.githubusercontent.com/miloveu/loon_plugin/main/583goclxp/forum-signin.js?v=26", {${clxp_username}, ${clxp_password}}) with tag="手动签到测试", timeout=120, enable=true
 
 # 分流：两个论坛都是国内站，强制直连，避免走代理节点打不开
 [Rule]

@@ -369,21 +369,31 @@ function isCookieValuePresent(value) {
 
 function isLoginCookie(s) {
   if (!s) return false;
-  let authPrefix = null;
-  let saltkeyPrefix = null;
+  let hasAuth = false;
+  let hasSaltkey = false;
+  let authPrefix = "";
+  let saltkeyPrefix = "";
   s.split(";").forEach(function (part) {
     const eq = part.indexOf("=");
     if (eq < 1) return;
     const name = part.slice(0, eq).trim();
     const value = part.slice(eq + 1).trim();
     if (!isCookieValuePresent(value)) return;
-    const authMatch = name.match(/^(.*)auth$/i);
-    const saltkeyMatch = name.match(/^(.*)saltkey$/i);
+    // 只接受标准 Cookie 名：auth 或 <站点前缀_>auth。
+    // 不能用 /^(.*)auth$/，否则 activationauth、invite_auth 等会覆盖真正的 auth。
+    const authMatch = name.match(/^(.+_)?auth$/i);
+    const saltkeyMatch = name.match(/^(.+_)?saltkey$/i);
     // auth 与 saltkey 必须来自同一个 Discuz 前缀，避免不同站点/不同实例交叉配对。
-    if (authMatch) authPrefix = authMatch[1].toLowerCase();
-    if (saltkeyMatch) saltkeyPrefix = saltkeyMatch[1].toLowerCase();
+    if (authMatch) {
+      hasAuth = true;
+      authPrefix = (authMatch[1] || "").toLowerCase();
+    }
+    if (saltkeyMatch) {
+      hasSaltkey = true;
+      saltkeyPrefix = (saltkeyMatch[1] || "").toLowerCase();
+    }
   });
-  return authPrefix !== null && authPrefix === saltkeyPrefix;
+  return hasAuth && hasSaltkey && authPrefix === saltkeyPrefix;
 }
 
 function uniq(arr) {
