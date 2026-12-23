@@ -684,7 +684,11 @@ function targetMinute(dateStr) {
 async function main() {
   const now = new Date();
   const today = fmtDate(now);
-  const manual = typeof $argument === "string" && $argument === "manual";
+  // 新版插件参数会把 $argument 变成对象，不能再只靠 argument="manual" 判断。
+  // $script.name 是当前脚本的 Tag，因此同时兼容旧版字符串参数和新版对象参数。
+  const scriptName = typeof $script !== "undefined" && $script ? String($script.name || "") : "";
+  const manual = (typeof $argument === "string" && $argument === "manual") ||
+    /手动签到|manual/i.test(scriptName);
   let attemptCount = 0;
 
   // 自动模式：今天已签到、或还没到随机时刻 → 静默跳过（cron 每小时的非整点分钟触发）
