@@ -167,11 +167,12 @@ function httpGetDetailed(url, cookie) {
       function (error, response, body) {
         if (error) {
           reject(new Error(String(error) + " @ " + url));
-        } else if (!body) {
-          reject(new Error("空响应 @ " + url));
+        } else if (!response) {
+          reject(new Error("无 HTTP 响应 @ " + url));
         } else {
           resolve({
-            body: body,
+            // 30x 跳转响应可以合法地带有空 Body；不能因此中断重定向流程。
+            body: body || "",
             status: response && response.status ? response.status : 0,
             headers: (response && response.headers) || {},
           });
@@ -234,6 +235,39 @@ function clxpCredentials() {
     username: getArgumentValue("clxp_username"),
     password: getArgumentValue("clxp_password"),
   };
+}
+
+function responseLocation(headers) {
+  return (headerValues(headers, "location")[0] || "").trim();
+}
+
+function resolveRedirectUrl(currentUrl, location) {
+  if (!location) return "";
+  if (/^https?:\/\//i.test(location)) return location;
+  if (location.indexOf("//") === 0) return "https:" + location;
+  if (location.charAt(0) === "/") return "https://www.clxp.net.cn/" + location.replace(/^\/+/, "");
+  return currentUrl.replace(/[^/]*$/, "") + location;
+}
+
+// Discuz 登录常先返回 302，auth/saltkey 可能在落地页的 Set-Cookie 中才出现。
+// 只跟随 CLXP 本站链接，避免把账号密码登录跳转到不可信的第三方地址。
+async function followLoginRedirects(initialResult, initialUrl, cookie) {
+  let result = initialResult;
+  let currentUrl = initialUrl;
+  let reqCookie = cookie;
+  const statuses = [result.status];
+  for (let i = 0; i < 5; i++) {
+    if ([301, 302, 303, 307, 308].indexOf(result.status) === -1) break;
+    const location = responseLocation(result.headers);
+    if (!location) break;
+    const nextUrl = resolveRedirectUrl(currentUrl, location);
+    if (!/^https:\/\/www\.clxp\.net\.cn\//i.test(nextUrl)) break;
+    result = await httpGetDetailed(nextUrl, reqCookie);
+    reqCookie = mergeResponseCookie(reqCookie, result.headers);
+    currentUrl = nextUrl;
+    statuses.push(result.status);
+  }
+  return { result: result, cookie: reqCookie, statuses: statuses };
 }
 
 function hiddenInput(html, name) {
@@ -437,11 +471,13 @@ async function doSiteWithPassword(site, credentials) {
   let reqCookie = mergeResponseCookie("", formPage.headers) + "; mobile=no";
   const loginResult = await httpPostDetailed(postUrl, reqCookie, formBody, loginUrl);
   reqCookie = mergeResponseCookie(reqCookie, loginResult.headers);
-  if (/登录失败|密码错误|用户名不存在|请填写验证码|验证码错误/.test(loginResult.body)) {
+  const redirectFlow = await followLoginRedirects(loginResult, postUrl, reqCookie);
+  reqCookie = redirectFlow.cookie;
+  if (/登录失败|密码错误|用户名不存在|请填写验证码|验证码错误/.test(loginResult.body + redirectFlow.result.body)) {
     return "❌ CLXP 登录提交被拒绝，请检查账号密码；若网站要求验证码，请先在浏览器完成一次登录";
   }
   if (!isLoginCookie(reqCookie)) {
-    return "❌ CLXP 登录响应未包含有效 auth/saltkey（HTTP " + loginResult.status + "），请检查账号密码";
+    return "❌ CLXP 登录响应未包含有效 auth/saltkey（HTTP " + redirectFlow.statuses.join("→") + "）。若反复出现，请确认用户名密码无误；如网站要求验证码，需先在浏览器登录";
   }
 
   // 登录后访问一次论坛首页，同时合并跳转页面可能补充的会话 Cookie。
@@ -458,7 +494,7 @@ async function doSiteWithPassword(site, credentials) {
   // 保存最新登录 Cookie，供抓取关闭后的状态检查使用。
   $persistentStore.write(normalizeCookie(reqCookie), site.key + "_cookie");
   const lines = [
-    "✅ CLXP 账号密码登录成功（UID: " + (uidMatch ? uidMatch[1] : "已识别") + "，HTTP " + loginResult.status + "）",
+    "✅ CLXP 账号密码登录成功（UID: " + (uidMatch ? uidMatch[1] : "已识别") + "，HTTP " + redirectFlow.statuses.join("→") + "）",
   ];
   let afterCreditCount = -1;
   try {
