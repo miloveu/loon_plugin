@@ -2,11 +2,11 @@
  * Numable 到期时间改写 - Loon http-response 脚本
  * 数据来源：711_1798170094727.har（GET /me/entitlement）
  * 改写：expiresAt 1800762022401（2027-01-24 11:40:22 +08:00）
- *       → 1803440422401（2027-02-24 11:40:22 +08:00）
+ *       → 4092608422401（2099-09-09 11:40:22 +08:00）
  */
 
-// 2027-02-24T03:40:22.401Z，即北京时间 2027-02-24 11:40:22
-const TARGET_EXPIRES_AT = 1803440422401;
+// 2099-09-09T03:40:22.401Z，即北京时间 2099-09-09 11:40:22
+const TARGET_EXPIRES_AT = 4092608422401;
 
 // 抓包中的原始响应，仅手动运行（无拦截响应）时使用
 const CAPTURED = {
@@ -159,7 +159,7 @@ function handleEntitlement(raw, status) {
   console.log(
     '[Numable到期时间改写] expiresAt → ' +
       TARGET_EXPIRES_AT +
-      '（2027-02-24），原格式=' +
+      '（2099-09-09），原格式=' +
       (wasBase64 ? 'base64' : 'json')
   );
   finish(status, body);
